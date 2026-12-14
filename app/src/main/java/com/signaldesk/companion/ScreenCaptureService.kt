@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.PixelFormat
@@ -138,7 +139,16 @@ class ScreenCaptureService : Service() {
                 }
 
                 isPaused.set(false)
-                startForeground(NOTIFICATION_ID, buildNotification(paused = false))
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+    startForeground(
+        NOTIFICATION_ID,
+        buildNotification(paused = false),
+        ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+    )
+} else {
+    startForeground(NOTIFICATION_ID, buildNotification(paused = false))
+}
                 startProjection(resultCode, resultData)
                 broadcastState("sharing", "Screen sharing chalu hai (Portrait + Landscape auto-rotation ON).")
             }
@@ -273,6 +283,14 @@ class ScreenCaptureService : Service() {
 
         captureThread = HandlerThread("SignalDeskCapture").apply { start() }
         captureHandler = Handler(captureThread!!.looper)
+        mediaProjection?.registerCallback(object : MediaProjection.Callback() {
+            override fun onStop() {
+                stopProjection()
+                broadcastState("stopped", "System ne screen sharing band ki.")
+                stopSelf()
+            }
+        }, captureHandler)
+
 
         imageReader = ImageReader.newInstance(initial.width, initial.height, PixelFormat.RGBA_8888, 2)
         virtualDisplay = mediaProjection?.createVirtualDisplay(
@@ -286,13 +304,6 @@ class ScreenCaptureService : Service() {
             captureHandler
         )
 
-        mediaProjection?.registerCallback(object : MediaProjection.Callback() {
-            override fun onStop() {
-                stopProjection()
-                broadcastState("stopped", "System ne screen sharing band ki.")
-                stopSelf()
-            }
-        }, captureHandler)
 
         displayManager?.registerDisplayListener(displayListener, captureHandler)
         captureHandler?.postDelayed(captureRunnable, 900L)
